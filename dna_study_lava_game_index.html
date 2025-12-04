@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DNA Study — Lava Escape</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#1e90ff;--lava:#ff4500}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;color:#e6eef8;background:linear-gradient(180deg,#071021 0%, #071621 60%)}
+    .wrap{max-width:980px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px}
+    h1{font-size:24px;margin:0}
+    .controls{margin-left:auto;display:flex;gap:10px;align-items:center}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+    .row{display:flex;gap:12px}
+    #game{display:grid;grid-template-columns:1fr 320px;gap:18px;margin-top:18px}
+    .play-area{min-height:420px;padding:18px;border-radius:10px}
+    .question{font-size:18px;margin-bottom:10px}
+    .choices{display:grid;grid-template-columns:1fr;gap:10px}
+    button.choice{padding:10px;border-radius:8px;background:#061428;border:1px solid rgba(255,255,255,0.03);color:#dfe9ff;cursor:pointer;text-align:left}
+    button.choice.correct{outline:3px solid rgba(36,200,118,0.14)}
+    .hud{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+    .timer{font-weight:700;font-size:20px;padding:8px 12px;border-radius:8px;background:linear-gradient(90deg,#001122,#032033)}
+    .score{padding:8px 12px;border-radius:8px;background:linear-gradient(90deg,#081219,#0b1a2b)}
+    .sidebar{width:320px}
+    .lava-wrap{position:relative;height:180px;background:linear-gradient(180deg,#0b1117, #0c1317);border-radius:8px;overflow:hidden}
+    .stage{height:120px;position:absolute;left:0;right:0;bottom:60px;display:flex;align-items:flex-end;justify-content:center}
+    .character{width:64px;height:80px;background:#ffd27f;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow:0 6px 12px rgba(0,0,0,0.5);transition:transform 0.6s ease}
+    .lava{position:absolute;left:0;right:0;bottom:0;height:60px;background:linear-gradient(180deg,var(--lava),#bb2e00);display:flex;align-items:center;justify-content:center;color:#2b0700;font-weight:700}
+    .lava .flow{position:absolute;left:0;right:0;top:0;height:100%;background:repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0 8px, rgba(0,0,0,0) 8px 16px);opacity:0.12}
+    .dropped{transform:translateY(130px) rotate(20deg) scale(0.6)}
+    .controls-small{display:flex;gap:8px;align-items:center}
+    .muted{opacity:0.6}
+    footer{margin-top:18px;color:#9fb0c9}
+    .answer-reveal{margin-top:8px;color:#cfe9c9}
+    .hidden{display:none}
+    .timer-bar{height:8px;background:#073047;border-radius:6px;overflow:hidden}
+    .timer-bar > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#1fb6ff,#6c5ce7);transform-origin:left;transition:width 0.25s linear}
+    .small-muted{font-size:13px;color:#9fb0c9}
+    .big{font-size:30px}
+    .top-row{display:flex;gap:12px;align-items:center}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px 10px;border-radius:8px;color:#dfe9ff;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>DNA Study — Lava Escape</h1>
+        <div class="small-muted">Answer quick — fail and your character drops into lava.</div>
+      </div>
+      <div class="controls card">
+        <div class="controls-small">
+          <label class="small-muted">Time:</label>
+          <button id="dec" class="btn">-</button>
+          <div id="timeVal" style="min-width:36px;text-align:center">12s</div>
+          <button id="inc" class="btn">+</button>
+          <button id="restart" class="btn">Restart</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="game">
+      <div class="card play-area">
+        <div class="hud">
+          <div class="timer" id="timerDisplay">12</div>
+          <div class="score" id="scoreDisplay">Score: 0</div>
+          <div class="small-muted" id="qCount"></div>
+        </div>
+
+        <div class="question" id="questionText">Loading question…</div>
+        <div class="timer-bar" aria-hidden><i id="timerBar"></i></div>
+        <div class="choices" id="choices"></div>
+        <div class="answer-reveal hidden" id="reveal"></div>
+      </div>
+
+      <aside class="card sidebar">
+        <h3 style="margin-top:0">Player</h3>
+        <div class="lava-wrap">
+          <div class="stage">
+            <div id="character" class="character">You</div>
+          </div>
+          <div class="lava">LAVA<div class="flow"></div></div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <div class="small-muted">Correct / Wrong</div>
+          <div><span id="correctCount">0</span> / <span id="wrongCount">0</span></div>
+        </div>
+
+        <hr />
+        <div class="small-muted">Question pool: <strong id="poolSize"></strong></div>
+        <div style="margin-top:10px">
+          <button id="nextBtn" class="btn">Next Question</button>
+          <button id="autoBtn" class="btn">Auto Next: Off</button>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="card">
+      <div class="top-row">
+        <div class="small-muted">Questions sourced from your Chapter 10 Review Guide</div>
+        <div style="margin-left:auto" class="small-muted">Save this file as <code>index.html</code> and open it in your browser.</div>
+      </div>
+      <div class="small-muted" style="margin-top:8px">To add or edit questions open the file and edit the <code>questions</code> array in the script.</div>
+    </footer>
+  </div>
+
+  <script>
+    // --- QUESTION SET (edit to add more) ---
+    // These questions were created from the Chapter 10 Review Guide you uploaded.
+    // If you want more questions, add objects to this array.
+    const questions = [
+      {q:"Which scientist's X-ray diffraction images were critical for discovering DNA's double helix?",choices:["Gregor Mendel","Rosalind Franklin","James Watson","Thomas Hunt Morgan"],a:1},
+      {q:"Chargaff's rule states that in DNA:",choices:["A pairs with G","T pairs with C","A pairs with T and G pairs with C","A pairs with U"],a:2},
+      {q:"Which enzyme unwinds the DNA double helix during replication?",choices:["DNA polymerase","DNA ligase","DNA helicase","RNA primase"],a:2},
+      {q:"Okazaki fragments are formed on which strand during replication?",choices:["Leading strand","Lagging strand","Template strand","mRNA strand"],a:1},
+      {q:"Which enzyme joins Okazaki fragments?",choices:["DNA ligase","DNA polymerase","Helicase","Topoisomerase"],a:0},
+      {q:"Where does transcription take place?",choices:["Cytoplasm","Nucleus","Ribosome","Mitochondrion"],a:1},
+      {q:"What is produced by transcription?",choices:["tRNA","mRNA","DNA","ribosome"],a:1},
+      {q:"What are introns?",choices:["Protein-coding regions","Noncoding regions removed from mRNA","Start codons","Types of tRNA"],a:1},
+      {q:"Codons are found on which molecule?",choices:["DNA","tRNA","mRNA","Amino acids"],a:2},
+      {q:"How many nucleotides make up one codon?",choices:["1","2","3","4"],a:2},
+      {q:"Which sugar is found in DNA nucleotides?",choices:["Ribose","Deoxyribose","Glucose","Fructose"],a:1},
+      {q:"Which base is unique to RNA (not DNA)?",choices:["Thymine","Uracil","Adenine","Cytosine"],a:1},
+      {q:"What is the primary role of DNA polymerase?",choices:["Unwinding DNA","Connecting Okazaki fragments","Adding nucleotides to a growing DNA strand","Splicing mRNA"],a:2},
+      {q:"Translation occurs at the: ",choices:["Nucleus","Ribosome","Golgi apparatus","Endoplasmic reticulum"],a:1},
+      {q:"An anticodon is located on which molecule?",choices:["mRNA","tRNA","DNA","Ribosome"],a:1},
+      {q:"Which statement describes the central dogma?",choices:["Proteins -> RNA -> DNA","DNA -> RNA -> Proteins","RNA -> DNA -> Proteins","DNA -> Proteins -> RNA"],a:1},
+      {q:"A frameshift mutation typically results from:",choices:["a substitution","insertion or deletion of nucleotides","a correct splice","a missing ribosome"],a:1},
+      {q:"Hydrogen bonds in DNA are between:",choices:["sugars and phosphates","complementary bases","nucleotides and enzymes","amino acids"],a:1},
+      {q:"Which molecule carries amino acids to the ribosome?",choices:["mRNA","rRNA","tRNA","DNA"],a:2},
+      {q:"Which of these is NOT part of a nucleotide?",choices:["Base","Sugar","Phosphate","Amino acid"],a:3}
+    ];
+
+    // --- GAME STATE ---
+    let timeLimit = 12; // default seconds (user requested ~10-15)
+    let current = null;
+    let timer = null;
+    let timerRemaining = timeLimit;
+    let score = 0, correctCount = 0, wrongCount = 0;
+    let usedIndexes = [];
+    let autoNext = false;
+
+    // --- UI refs ---
+    const qText = document.getElementById('questionText');
+    const choicesEl = document.getElementById('choices');
+    const timerDisplay = document.getElementById('timerDisplay');
+    const timerBar = document.getElementById('timerBar');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const charEl = document.getElementById('character');
+    const revealEl = document.getElementById('reveal');
+    const correctCountEl = document.getElementById('correctCount');
+    const wrongCountEl = document.getElementById('wrongCount');
+    const poolSizeEl = document.getElementById('poolSize');
+    const timeValEl = document.getElementById('timeVal');
+
+    // --- Helpers ---
+    function randQuestion(){
+      if(usedIndexes.length >= questions.length){ usedIndexes = []; }
+      let idx;
+      do { idx = Math.floor(Math.random()*questions.length); } while(usedIndexes.includes(idx));
+      usedIndexes.push(idx);
+      return {idx, data:questions[idx]};
+    }
+
+    function startTimer(){
+      stopTimer();
+      timerRemaining = timeLimit;
+      timerDisplay.textContent = Math.ceil(timerRemaining);
+      updateTimerBar();
+      timer = setInterval(()=>{
+        timerRemaining -= 0.1;
+        if(timerRemaining <= 0){
+          stopTimer();
+          onTimeOut();
+        } else {
+          timerDisplay.textContent = Math.ceil(timerRemaining);
+          updateTimerBar();
+        }
+      },100);
+    }
+    function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
+    function updateTimerBar(){ const pct = Math.max(0, (timerRemaining/timeLimit))*100; timerBar.style.width = pct + '%'; }
+
+    function renderQuestion(){
+      revealEl.classList.add('hidden');
+      const picked = randQuestion();
+      current = picked;
+      const q = picked.data;
+      qText.textContent = q.q;
+      choicesEl.innerHTML = '';
+      q.choices.forEach((c,i)=>{
+        const b = document.createElement('button');
+        b.className = 'choice';
+        b.textContent = String.fromCharCode(65+i) + '. ' + c;
+        b.onclick = ()=>selectAnswer(i,b);
+        choicesEl.appendChild(b);
+      });
+      document.getElementById('qCount').textContent = `Question ${usedIndexes.length} / ${questions.length}`;
+      poolSizeEl.textContent = questions.length;
+      startTimer();
+    }
+
+    function selectAnswer(i,btn){
+      stopTimer();
+      const isCorrect = i === current.data.a;
+      if(isCorrect){
+        btn.classList.add('correct');
+        correctCount++; score += 10;
+        correctCountEl.textContent = correctCount;
+        scoreDisplay.textContent = 'Score: ' + score;
+        revealEl.classList.remove('hidden'); revealEl.textContent = 'Correct!';
+        if(autoNext) setTimeout(renderQuestion,800);
+      } else {
+        wrongCount++; wrongCountEl.textContent = wrongCount;
+        score -= 3; scoreDisplay.textContent = 'Score: ' + score;
+        revealEl.classList.remove('hidden'); revealEl.textContent = `Wrong — correct answer: ${String.fromCharCode(65 + current.data.a)}. ${current.data.choices[current.data.a]}`;
+        dropCharacter();
+      }
+    }
+
+    function onTimeOut(){
+      wrongCount++; wrongCountEl.textContent = wrongCount;
+      score -= 5; scoreDisplay.textContent = 'Score: ' + score;
+      revealEl.classList.remove('hidden'); revealEl.textContent = `Time's up — correct: ${String.fromCharCode(65 + current.data.a)}. ${current.data.choices[current.data.a]}`;
+      dropCharacter();
+    }
+
+    function dropCharacter(){
+      charEl.classList.add('dropped');
+      // after animation, reset character back up and auto-next if enabled
+      setTimeout(()=>{
+        charEl.classList.remove('dropped');
+        if(autoNext) renderQuestion();
+      },1200);
+    }
+
+    // --- Controls ---
+    document.getElementById('inc').addEventListener('click',()=>{ if(timeLimit<30) timeLimit++; updateTimeUI(); });
+    document.getElementById('dec').addEventListener('click',()=>{ if(timeLimit>5) timeLimit--; updateTimeUI(); });
+    function updateTimeUI(){ timeValEl.textContent = timeLimit + 's'; timerDisplay.textContent = timeLimit; updateTimerBar(); }
+
+    document.getElementById('restart').addEventListener('click',()=>{ score=0;correctCount=0;wrongCount=0; usedIndexes=[]; updateScores(); renderQuestion(); });
+    document.getElementById('nextBtn').addEventListener('click',()=>{ renderQuestion(); });
+    document.getElementById('autoBtn').addEventListener('click',()=>{ autoNext = !autoNext; document.getElementById('autoBtn').textContent = 'Auto Next: ' + (autoNext? 'On' : 'Off'); });
+
+    function updateScores(){ scoreDisplay.textContent = 'Score: ' + score; correctCountEl.textContent = correctCount; wrongCountEl.textContent = wrongCount; }
+
+    // Init
+    poolSizeEl.textContent = questions.length;
+    updateTimeUI();
+    renderQuestion();
+
+    // Accessibility shortcut: space to reveal / n for next
+    document.addEventListener('keydown',e=>{
+      if(e.key === 'n') renderQuestion();
+      if(e.key === ' '){ e.preventDefault(); stopTimer(); revealEl.classList.toggle('hidden'); }
+    });
+  </script>
+</body>
+</html>
